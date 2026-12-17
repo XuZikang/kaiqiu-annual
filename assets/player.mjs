@@ -6,7 +6,7 @@ import { showHistoryCharts } from './charts-view.mjs?v=15';
 import { showOpponentMatrix, updateOpponentAnnual, getOpponentMatrixSnapshot } from './matrix-view.mjs?v=18';
 import { createReportCanvas } from './export-report.mjs?v=1';
 import { with104Retry, is104Error } from './request-retry.mjs?v=1';
-import { createAnnualVideoController } from './annual-video.mjs?v=1';
+import { createAnnualVideoController } from './annual-video.mjs?v=2';
 
 const LIVE_BASE = 'https://chenlongpingpang-github-io-frontend.vercel.app/api';
 const PAGE_SIZE = 30;
