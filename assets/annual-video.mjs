@@ -2,35 +2,12 @@ import {videoPayload} from './video-payload.mjs';
 import {analyze} from './stats.mjs';
 import {paint} from './paint.mjs';
 
-async function readAnimation(response,notify){
-  const total=Number(response.headers.get('Content-Length'));
-  if(!response.body || !Number.isSafeInteger(total) || total<=0 || total>40000000) return response.arrayBuffer();
-  const bytes=new Uint8Array(total);
-  const reader=response.body.getReader();
-  let offset=0,shown=-1;
-  try{
-    while(true){
-      const {done,value}=await reader.read();
-      if(done)break;
-      bytes.set(value,offset);
-      offset+=value.length;
-      const percent=Math.floor(100*offset/total);
-      if(percent!==shown){
-        shown=percent;
-        notify(10+Math.floor(percent*.25),'正在加载动画与配乐 · '+(offset/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' MB');
-      }
-    }
-  }finally{reader.releaseLock();}
-  if(offset!==total)throw Error('动画文件未完整下载，请重新生成。');
-  return bytes.buffer;
-}
+import {animationSource} from './animation-source.mjs';
 
 async function encode(data,signal,notify) {
   if (!globalThis.VideoEncoder || !globalThis.VideoDecoder) throw Error('设备缺少视频编码功能，请用电脑上的新版 Chrome 或 Edge 打开本站。');
   const {Input,MP4,BufferSource,Output,Mp4OutputFormat,BufferTarget,Conversion} = await import('./mediabunny.min.mjs');
-  const response=await fetch(new URL('./court.mp4',import.meta.url),{signal});
-  if (!response.ok) throw Error('动画文件加载失败，请检查网络并重试。');
-  const bytes=await readAnimation(response,notify);
+  const bytes=await animationSource(signal,notify);
   signal.throwIfAborted();
   const input=new Input({formats:[MP4],source:new BufferSource(bytes)});
   const canvas=document.createElement('canvas');
