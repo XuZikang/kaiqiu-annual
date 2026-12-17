@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="查看开球网实时积分、逐盘战绩、历史交手和年度积分变化">
+  <title>球台数据台 · 开球网战绩洞察</title>
+  <link rel="stylesheet" href="./assets/site.css?v=15">
+  <link rel="stylesheet" href="./assets/charts.css?v=15">
+  <link rel="stylesheet" href="./assets/dashboard.css?v=18">
+  <link rel="stylesheet" href="./assets/annual-video.css?v=1">
+  <script type="module" src="./assets/player.mjs?v=22"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap topbar">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>球台数据台</a>
+      <nav aria-label="功能导航">
+        <a class="masthead-link" href="#players">查选手</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">乒乓战绩与年度视频</h1>
+        <p>从每一盘比赛，看到下一步。查询任意选手的战绩、对手实力与参赛计划。</p>
+      </div>
+      <div class="court" aria-hidden="true"><div class="net"></div><i></i></div>
+    </section>
+
+    <section id="players" class="player-sheet" aria-labelledby="player-title">
+      <div class="lookup-card">
+      <div class="heading"><div><h2 id="player-title">查选手与逐盘战绩</h2><p>按真实姓名或 UID 查询。同名时可通过地区和 UID 确认。</p></div><a href="https://chenlongpingpang.github.io/" target="_blank" rel="noopener">开球网数据查询来源</a></div>
+      <form id="player-search" class="player-search" autocomplete="off">
+        <label>选手姓名或 UID<input id="player-query" type="search" maxlength="48" required placeholder="输入真实姓名或选手 UID" autocomplete="off"></label>
+        <button type="submit" class="primary" disabled>查询选手</button>
+      </form>
+      <p id="player-status" class="status" role="status">输入选手后开始分析。页面不会预载任何人的战绩。</p>
+      <div id="player-candidates" class="candidate-list" hidden></div>
+      </div>
+      <div id="search-empty" class="search-empty">
+        <span class="eyebrow">你的比赛，你的数据</span>
+        <h3>先找到选手，再读懂战绩。</h3>
+        <div class="empty-features"><span>01 · 积分与近期状态</span><span>02 · 场次分保档计划</span><span>03 · 对手实力矩阵</span><span>04 · 年度视频与 PNG 报告</span></div>
+      </div>
+      <div id="player-dashboard" hidden>
+        <nav class="analysis-nav" aria-label="选手战绩导航">
+          <a href="#participation" class="nav-featured">场次分预测</a><a href="#opponent-bands">对手矩阵</a><a href="#charts">参赛趋势</a><a href="#doubles">双打搭档</a><a href="#annual">年度积分</a><a href="#player-records">逐盘战绩</a>
+        </nav>
+        <div class="profile-panel">
+        <div class="profile-topline"><div><span class="eyebrow">选手战绩档案</span><h3 id="player-name"></h3><p id="player-meta" class="status"></p></div><div class="profile-actions"><button type="button" class="primary" id="export-png" disabled>导出 PNG</button><button type="button" class="secondary annual-video-button" id="annual-video" disabled>生成年度总结视频</button></div></div>
+        <p id="export-status" class="status" role="status"></p>
+        <p class="annual-video-note">在本机制作 86 秒竖屏 MP4，首次需加载约 16 MB 动画。建议使用新版 Chrome 或 Edge，保持网页打开。</p>
+        <div id="annual-video-panel" class="annual-video-panel" hidden aria-live="polite">
+          <div class="annual-video-heading"><span class="eyebrow">年度总结视频</span><span id="annual-video-state" class="annual-video-state"></span></div>
+          <p id="annual-video-status" class="status" role="status"></p>
+          <progress id="annual-video-progress" max="100" value="0" hidden aria-label="年度视频生成进度"></progress>
+          <div class="annual-video-actions">
+            <a id="annual-video-download" class="primary" download hidden>下载年度总结视频</a>
+            <button type="button" id="annual-video-retry" class="secondary" hidden>重试生成</button>
+            <button type="button" id="annual-video-cancel" class="secondary" hidden>取消生成</button>
+          </div>
+          <p class="annual-video-note">战绩和成片不会上传到 GitHub。浏览器不能直接核验赛事奖牌，片中展示战绩亮点。请在切换选手或关闭网页前保存视频。</p>
+        </div>
+        <dl class="metric-row player-metrics">
+          <div><dt>当前积分</dt><dd id="player-current"></dd></div>
+          <div><dt>年度积分</dt><dd id="player-annual"></dd></div>
+          <div><dt>近一年最高</dt><dd id="player-peak"></dd></div>
+          <div><dt>历史最高</dt><dd id="player-best"></dd></div>
+        </dl>
+        <details class="profile-details"><summary>近期状态与常见对手</summary><div class="history-grid">
+          <div class="summary-stack">
+            <div><h3>最近 20 盘单打</h3><p class="insight-value" id="player-form"></p><p class="status" id="player-comparison"></p></div>
+            <div><h3>年度参赛盘数</h3><p class="insight-value" id="player-rolling"></p><p class="status" id="player-rolling-notes"></p></div>
+            <div><h3>历史单打战绩</h3><p class="insight-value" id="singles-summary"></p></div>
+          </div>
+          <div class="rival-card"><h3>常见单打对手</h3><p class="status">点击姓名查看交手明细。</p><div class="results-table"><table><thead><tr><th scope="col">姓名</th><th scope="col">当前积分</th><th scope="col">胜 / 负</th><th scope="col">胜率</th></tr></thead><tbody id="player-rivals"></tbody></table></div></div>
+        </div>
+        </details>
+        </div>
+        <section id="participation" class="audit-block" aria-labelledby="participation-title">
+          <div class="heading"><div><span class="eyebrow">下一步，怎么打</span><h3 id="participation-title">场次分预测</h3><p class="status">未来一个月，每周更新前要打多少盘？保档与升档一眼看清。</p></div></div>
+          <dl class="metric-row participation-metrics">
+            <div><dt>当前场次分</dt><dd id="participation-current"></dd></div>
+            <div><dt>近 365 天计分单打</dt><dd id="participation-count"></dd></div>
+            <div><dt>下一档目标</dt><dd id="participation-next"></dd></div>
+          </dl>
+          <div id="participation-cards" class="participation-cards"></div>
+          <details class="forecast-details"><summary>查看逐周计算明细</summary>
+          <p id="participation-summary" class="status"></p>
+          <div class="results-table participation-scroll" role="region" aria-label="每周场次分预测，可横向滚动" tabindex="0"><table class="participation-table"><thead><tr><th scope="col">积分更新（北京时间）</th><th scope="col">不新增时剩余单打</th><th scope="col">累计移出</th><th scope="col">不新增时场次分</th><th scope="col">保住当前档需补</th><th scope="col">达到下一档需补</th></tr></thead><tbody id="participation-rows"></tbody></table></div>
+          </details>
+          <p class="chart-method">需补盘数均为从今天起到该次更新前累计完成的计分单打盘数，各周无需相加；同一批新增对局可覆盖后续更新。场次分指参赛奖励扣减分，分值越高，年度积分扣减越多。预测按已记录且有数值积分变化（含 0 分）的单打估算，不含双打和未结算对局，最终以平台结算为准。</p>
+          <p id="participation-notes" class="status"></p>
+        </section>
+        <section id="charts" class="audit-block" aria-labelledby="charts-title">
+          <div class="heading chart-heading">
+            <div><h3 id="charts-title">参赛与积分趋势</h3><p id="chart-period-label" class="status"></p></div>
+            <label>图表时间范围<select id="chart-period"><option value="6">近 6 个自然月</option><option value="12" selected>近 12 个自然月</option><option value="0">全部记录</option></select></label>
+          </div>
+          <div class="trend-card heat-card">
+            <div class="trend-header">
+              <div><h4>每周场次热力图</h4><p class="status">场次按赛事去重，盘数取自逐盘战绩。按周一至周日统计，点击一周查看战绩。</p></div>
+              <div class="heat-controls">
+                <label>统计单位<select id="heat-unit"><option value="events">赛事场次</option><option value="matches">对局盘数</option></select></label>
+                <label>对局类型<select id="heat-type"><option value="all">全部</option><option value="singles">单打</option><option value="doubles">双打</option></select></label>
+              </div>
+            </div>
+            <div id="week-heatmap" class="week-heatmap"></div>
+            <div id="heat-legend" class="heat-legend" aria-label="颜色对应的数量"></div>
+            <div class="chart-reading">
+              <div><strong id="chart-week-title"></strong><p id="chart-week-summary" class="status"></p></div>
+              <button class="secondary" id="chart-week-records" type="button">查看该周逐盘</button>
+            </div>
+          </div>
+          <div class="trends-two">
+            <div class="trend-card trend-single">
+              <div class="subplot-heading"><h4>单打月胜率</h4><strong id="singles-month-rate"></strong></div>
+              <canvas id="win-singles-chart" class="trend-canvas" role="img" aria-label="每月单打胜率柱状图"></canvas>
+              <p id="win-singles-reading" class="status" aria-live="polite"></p>
+            </div>
+            <div class="trend-card trend-double">
+              <div class="subplot-heading"><h4>双打月胜率</h4><strong id="doubles-month-rate"></strong></div>
+              <canvas id="win-doubles-chart" class="trend-canvas" role="img" aria-label="每月双打胜率柱状图"></canvas>
+              <p id="win-doubles-reading" class="status" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="trend-card rating-card">
+            <h4>积分变动曲线</h4>
+            <p class="status" id="rating-chart-summary"></p>
+            <canvas id="rating-chart" class="trend-canvas" role="img" aria-label="以开球网当前积分为锚点的积分走势"></canvas>
+            <label class="curve-control" id="curve-control">查看日期<input id="curve-position" type="range" min="0" max="0" value="0"></label>
+            <p class="status" id="curve-reading" aria-live="polite"></p>
+            <p class="chart-method">末端为选手资料中的当前积分。历史点由已记录的分差倒推，属于估算。</p>
+          </div>
+          <details>
+            <summary>查看月度统计表</summary>
+            <div class="results-table"><table class="chart-data-table"><thead><tr><th scope="col">月份</th><th scope="col">场次 / 盘数</th><th scope="col">单打胜 / 负 · 胜率</th><th scope="col">双打胜 / 负 · 胜率</th></tr></thead><tbody id="chart-month-rows"></tbody></table></div>
+          </details>
+        </section>
+        <section id="opponent-bands" class="audit-block" aria-labelledby="bands-title">
+          <div class="heading matrix-heading">
+            <div><h3 id="bands-title">单打对手分段矩阵</h3><p class="status">全部单打交手选手，每 100 分一档。点开分段看姓名、分数和对战战绩。</p></div>
+            <button id="matrix-enrich" class="secondary" type="button" disabled>自动核验年度分</button>
+          </div>
+          <p id="bands-coverage" class="matrix-coverage" role="status"></p>
+          <p class="chart-method">只按对手当前的本期年度积分分档，同一对手的全部历史单打归入同一分段。年度分缺失或过期时列为待核实。</p>
+          <progress id="matrix-progress" value="0" max="1" aria-label="年度分核验进度"></progress>
+          <p id="matrix-sync-status" class="status" role="status"></p>
+          <p class="chart-method">年度积分需逐位查询，每周二更新后重新核验。页面会自动核验，并保留本期结果；未公开年度分或查询未成功的选手仍列为待核实。</p>
+          <ul class="matrix-legend" aria-label="对手小卡配色">
+            <li class="matrix-player-majority">胜率 &gt; 50%</li>
+            <li class="matrix-player-other">胜率 ≤ 50%</li>
+          </ul>
+          <div id="opponent-matrix" class="opponent-matrix" aria-label="单打对手积分分段矩阵"></div>
+        </section>
+        <section id="doubles" class="audit-block" aria-labelledby="doubles-title">
+          <div class="heading"><div><h3 id="doubles-title">双打战绩与搭档</h3><p id="doubles-summary" class="insight-value"></p></div><label>搭档榜最低同队盘数<select id="partner-min"><option value="1">1 盘</option><option value="3">3 盘</option><option value="5" selected>5 盘</option><option value="10">10 盘</option></select></label></div>
+          <div class="partner-highlights">
+            <div><h4>最佳搭档</h4><p id="partner-best"></p></div>
+            <div><h4>最佳损友</h4><p id="partner-worst"></p></div>
+          </div>
+          <p id="partner-evidence" class="status" role="status"></p>
+          <div class="partner-table"><h4>搭档胜负榜</h4><div class="results-table"><table><thead><tr><th scope="col">搭档</th><th scope="col">盘数</th><th scope="col">胜 / 负</th><th scope="col">胜率</th></tr></thead><tbody id="partner-rows"></tbody></table></div></div>
+        </section>
+        <section id="annual" class="audit-block" aria-labelledby="annual-title">
+          <div class="heading"><h3 id="annual-title">年度积分构成与参赛奖励</h3><a href="https://kaiqiuwang.cc/home/space-41-do-blog-id-407764.html" target="_blank" rel="noopener">官方规则</a></div>
+          <dl class="metric-row annual-metrics">
+            <div><dt>年度积分</dt><dd id="audit-official"></dd></div>
+            <div><dt>近一年最高</dt><dd id="audit-peak"></dd></div>
+            <div><dt>参赛奖励扣减</dt><dd id="audit-award"></dd></div>
+            <div><dt>大额失分调整</dt><dd id="audit-adjustment"></dd></div>
+            <div><dt>荣誉与 AI 等净差额</dt><dd id="audit-residual"></dd></div>
+          </dl>
+          <p class="insight-value" id="audit-participation"></p>
+          <p class="status" id="audit-next"></p>
+          <p class="status" id="audit-evidence"></p>
+          <p class="status" id="audit-sources"></p>
+          <dl class="audit-unpublished">
+            <div><dt>荣誉积分</dt><dd>平台未公开个人分值</dd></div>
+            <div><dt>AI 调整</dt><dd>平台未公开个人分值</dd></div>
+          </dl>
+          <details><summary>参赛奖励档位</summary><div class="results-table"><table><thead><tr><th scope="col">近 365 天计分单打</th><th scope="col">扣减</th><th scope="col">当前档位</th></tr></thead><tbody id="audit-thresholds"></tbody></table></div></details>
+          <details><summary id="audit-large-summary">大额失分明细</summary><div class="results-table"><table><thead><tr><th scope="col">日期</th><th scope="col">赛事</th><th scope="col">对手</th><th scope="col">失分</th></tr></thead><tbody id="audit-large"></tbody></table></div></details>
+        </section>
+        <section id="player-records" class="audit-block" aria-labelledby="records-title">
+          <h3 id="records-title">逐盘战绩</h3>
+          <form id="player-filters" class="filters">
+            <label>对手或搭档<input id="live-opponent" type="search" placeholder="输入姓名或 UID"></label>
+            <label>类型<select id="live-type"><option value="">单双打</option><option value="singles">单打</option><option value="doubles">双打</option></select></label>
+            <label>起始日期<input id="live-from" type="date"></label>
+            <label>结束日期<input id="live-to" type="date"></label>
+          </form>
+          <button id="clear-partner" class="secondary" type="button" hidden></button>
+          <button id="clear-matrix" class="secondary" type="button" hidden></button>
+          <p id="live-filter-status" class="status" role="status"></p>
+          <div class="record-pages" id="live-pages-top" role="group" aria-label="逐盘战绩顶部翻页" tabindex="-1"><button class="secondary" data-record-step="-1" type="button">上一页</button><span data-record-page aria-live="polite"></span><button class="secondary" data-record-step="1" type="button">下一页</button></div>
+          <table id="live-table" class="live-table" role="table" aria-label="逐盘战绩"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">日期</th><th scope="col" role="columnheader">赛事</th><th scope="col" role="columnheader">对手</th><th scope="col" role="columnheader">搭档</th><th scope="col" role="columnheader">类型</th><th scope="col" role="columnheader">局分</th><th scope="col" role="columnheader">积分变化</th></tr></thead><tbody id="live-rows" role="rowgroup"></tbody></table>
+          <div class="record-pages" role="group" aria-label="逐盘战绩底部翻页"><button class="secondary" id="live-prev" data-record-step="-1" type="button">上一页</button><span id="live-page" data-record-page></span><button class="secondary" id="live-next" data-record-step="1" type="button">下一页</button></div>
+        </section>
+      </div>
+    </section>
+
+  </main>
+  <dialog id="export-dialog" aria-labelledby="export-title">
+    <div class="export-toolbar"><div><h2 id="export-title">战绩报告已生成</h2><p>下载 PNG，或在手机上长按图片保存。包含当前图表范围与核验进度。</p></div><button type="button" class="secondary" id="export-close">关闭</button></div>
+    <a id="export-download" class="primary" download>下载 PNG</a>
+    <img id="export-image" alt="选手战绩报告预览">
+  </dialog>
+  <footer class="wrap foot"><a href="#page-title">回到顶部</a><span>比赛结果以开球网结算为准</span></footer>
+</body>
+</html>

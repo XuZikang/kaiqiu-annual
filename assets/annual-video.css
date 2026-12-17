@@ -1,0 +1,85 @@
+.profile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.annual-video-button {
+  border-color: #2b7655;
+}
+
+.annual-video-panel {
+  margin-top: 13px;
+  padding: 14px 16px;
+  border: 1px solid #d6e3d0;
+  border-radius: 9px;
+  background: #f1f6ed;
+}
+
+.annual-video-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.annual-video-heading .eyebrow {
+  margin-bottom: 0;
+}
+
+.annual-video-state {
+  color: #4e6258;
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.annual-video-panel .status {
+  margin-top: 5px;
+}
+
+.annual-video-panel progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin: 10px 0 12px;
+  accent-color: #176e52;
+}
+
+.annual-video-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.annual-video-note {
+  margin-top: 10px;
+  color: #4e6258;
+  font-size: .8rem;
+}
+
+@media (max-width: 760px) {
+  .profile-actions {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .profile-actions > button {
+    flex: 1 1 11rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .annual-video-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .annual-video-actions > * {
+    flex: 1 1 100%;
+  }
+}
