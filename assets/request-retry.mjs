@@ -22,15 +22,22 @@ function waitForRetry(delay, signal) {
   });
 }
 
-/** Retry only temporary upstream 104 errors, with a finite, abortable backoff. */
-export async function with104Retry(request, { signal, onRetry, delays = [800, 1600] } = {}) {
+// Background opponent enrichment only retries explicit upstream 104s.
+// Limit network retries to a player the visitor actually requested.
+export function with104Retry(request, options = {}) {
+  return withQueryRetry(request, {...options, retryNetwork:false});
+}
+
+export async function withQueryRetry(request, { signal, onRetry, delays = [800, 1600], retryNetwork = true } = {}) {
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     if (signal?.aborted) throw abortReason(signal);
     try {
       return await request();
     } catch (error) {
       if (signal?.aborted) throw abortReason(signal);
-      if (error?.name === 'AbortError' || !is104Error(error) || attempt === delays.length) throw error;
+      const transient = is104Error(error) || (retryNetwork && (error?.retryable || error?.name === 'TimeoutError'));
+      if (!transient || error?.name === 'AbortError' || attempt === delays.length ||
+          (retryNetwork && typeof navigator !== 'undefined' && navigator.onLine === false)) throw error;
       const delay = delays[attempt];
       onRetry?.({ attempt: attempt + 2, maxAttempts: delays.length + 1, delay });
       await waitForRetry(delay, signal);

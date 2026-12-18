@@ -1,4 +1,4 @@
-import { fetchJson, replaceContent, searchTerm } from './browser-support.mjs?v=1';
+import { fetchJson, replaceContent, searchTerm } from './browser-support.mjs?v=2';
 import {resolveRatings, labels as ratingLabels} from './profile-ratings.mjs?v=1';
 import { analyzeHistory } from './insights.mjs?v=16';
 import { annualAudit } from './breakdown.mjs?v=5';
@@ -7,7 +7,7 @@ import { createPlayerDirectory, playerLabel } from './player-directory.mjs?v=16'
 import { showHistoryCharts } from './charts-view.mjs?v=16';
 import { showOpponentMatrix, updateOpponentAnnual, getOpponentMatrixSnapshot } from './matrix-view.mjs?v=19';
 import { createReportCanvas } from './export-report.mjs?v=1';
-import { with104Retry, is104Error } from './request-retry.mjs?v=1';
+import { with104Retry, withQueryRetry, is104Error } from './request-retry.mjs?v=2';
 import { createAnnualVideoController } from './annual-video.mjs?v=4';
 
 const LIVE_BASE = 'https://chenlongpingpang-github-io-frontend.vercel.app/api';
@@ -95,15 +95,23 @@ async function getJson(path, fields, signal, timeout) {
   const url = new URL(`${LIVE_BASE}${path}`);
   for (const [key, value] of Object.entries(fields)) url.searchParams.set(key, value);
   const result = await fetchJson(url, signal, timeout);
+  if (!result || typeof result !== 'object' || result.code == null) {
+    throw Object.assign(new Error('数据服务返回的内容不完整。'), {retryable:true});
+  }
   if (String(result.code) !== '1') throw Object.assign(new Error(result.msg || '暂时无法查询该选手。'), {
     code: result.code, endpoint: path
   });
+  if ((path === '/user/lists' && !Array.isArray(result.data?.data)) ||
+      (path === '/player' && !result.data)) {
+    throw Object.assign(new Error('数据服务没有返回有效资料。'), {retryable:true});
+  }
   return result.data;
 }
 
 async function searchPlayer(query, signal, { timeout = 10_000, onRetry } = {}) {
   const fields = { key: query, page: 1 };
-  return with104Retry(() => getJson('/user/lists', fields, signal, timeout), { signal, onRetry });
+  const run = onRetry ? withQueryRetry : with104Retry;
+  return run(() => getJson('/user/lists', fields, signal, timeout), { signal, onRetry });
 }
 
 function namePart(alias, uid) {
@@ -522,12 +530,65 @@ function renderHistory(uid, bundle, reference, note = '') {
   status(`${note || '已同步 '}${history.matches.length} 盘可分析战绩${omitted > 0 ? `，另有 ${omitted} 条未用于统计` : ''}。`);
 }
 
+const recovery = byId('lookup-recovery');
+const retryButton = byId('lookup-retry');
+function clearRecovery() {
+  recovery.hidden = true;
+  retryButton.onclick = null;
+  text('lookup-summary', '');
+}
+queryInput.addEventListener('input', clearRecovery);
+
+function retryLookup(keyword, uid, row, error) {
+  const stage = uid ? '战绩同步' : '姓名查询';
+  const offline = navigator.onLine === false;
+  const message = offline ? '设备当前离线，联网后可重试。'
+    : error.name === 'TimeoutError' ? '数据服务响应超时。'
+    : is104Error(error) ? '数据服务暂忙（104）。'
+    : error.kind === 'connection' ? '浏览器未能连接战绩接口。请尝试切换网络或用系统浏览器打开。'
+    : error.message;
+  status(`${stage}未完成。${message}`, true);
+  const details = [];
+  if (uid) {
+    details.push(row?.realname || '', 'UID ' + uid);
+    if (row && String(row.uid) === uid) {
+      const labels = [['当前积分', row.score], ['年度积分', row.maxScoreTheYear], ['历史最高', row.maxscore]];
+      for (const [label, value] of labels) {
+        if (rating(value) !== '—') details.push(label + ' ' + rating(value));
+      }
+    }
+  }
+  text('lookup-summary', uid
+    ? details.filter(Boolean).join(' · ') + '。重试会直接按 UID 读取战绩。'
+    : '如果知道选手 UID，可以直接输入，跳过姓名查询。');
+  retryButton.textContent = uid ? '重新同步战绩' : '重新查找选手';
+  retryButton.onclick = () => {
+    if (searchTerm(queryInput.value) !== keyword) {
+      void queryPlayer(queryInput.value);
+      return;
+    }
+    if (uid) queryInput.value = uid;
+    void queryPlayer(uid || keyword, row);
+  };
+  recovery.hidden = false;
+}
+
 async function loadPlayer(uid, controller, directory) {
-  status('正在同步资料及逐盘战绩，通常需要十几秒。');
-  const data = await getJson('/player', { uid }, controller.signal, 60_000);
+  const label = directory ? `已找到${directory.realname || '选手'}（UID ${uid}），` : '';
+  status(label + '正在同步资料及逐盘战绩，通常需要十几秒。');
+  const data = await withQueryRetry(() => getJson('/player', { uid }, controller.signal, 60_000), {
+    signal: controller.signal, delays: [1500],
+    onRetry: () => {
+      if (activeRequest === controller) status(label + '战绩同步中断，正在自动重试（第 2 / 2 次请求）…');
+    }
+  });
   if (activeRequest !== controller) return;
   if (!data || String(data.uid) !== uid || (!data.profile && !Array.isArray(data.matches))) throw new Error('数据服务未返回对应选手的资料。');
   if (!data.profile) data.profile = {name: directory?.realname, nickname: directory?.username2};
+  if (directory?.realname && String(directory.uid) === uid) {
+    data.profile.name = directory.realname;
+    if (!data.profile.nickname) data.profile.nickname = directory.username2;
+  }
   const reference = resolveRatings(data,directory,null,ymd());
   renderHistory(uid,data,reference);
   reportContext.directory = directory;
@@ -544,6 +605,7 @@ async function queryPlayer(raw, verifiedRow) {
     status('请输入有效 UID。', true);
     return;
   }
+  clearRecovery();
   activeRequest?.abort();
   annualVideo.clear();
   const controller = new AbortController();
@@ -555,8 +617,11 @@ async function queryPlayer(raw, verifiedRow) {
   candidates.hidden = true;
   replaceContent(candidates);
   byId('search-empty').hidden = true;
+  let uid = '';
+  let selected = verifiedRow;
   try {
     if (/^\d+$/u.test(keyword)) {
+      uid = keyword;
       people.remember(keyword, verifiedRow?.realname);
       await loadPlayer(keyword, controller, verifiedRow);
       return;
@@ -565,7 +630,7 @@ async function queryPlayer(raw, verifiedRow) {
     const results = await searchPlayer(keyword, controller.signal, {
       timeout: 22_000,
       onRetry: ({ attempt, maxAttempts }) => {
-        if (activeRequest === controller) status(`姓名查询服务暂忙，正在自动重试（第 ${attempt} / ${maxAttempts} 次请求）…`);
+        if (activeRequest === controller) status(`姓名查询暂未成功，正在自动重试（第 ${attempt} / ${maxAttempts} 次请求）…`);
       }
     });
     if (activeRequest !== controller) return;
@@ -575,6 +640,8 @@ async function queryPlayer(raw, verifiedRow) {
     if (!options.length) {
       status('未找到选手。可以试试直接输入 UID。', true);
     } else if (options.length === 1) {
+      selected = options[0];
+      uid = String(selected.uid);
       people.remember(options[0].uid, options[0].realname);
       await loadPlayer(String(options[0].uid), controller, options[0]);
     } else {
@@ -598,15 +665,16 @@ async function queryPlayer(raw, verifiedRow) {
     }
   } catch (error) {
     if (activeRequest !== controller) return;
-    const message = error.endpoint === '/user/lists' && is104Error(error)
-      ? '姓名查询服务暂忙，已自动重试 2 次，请稍后重试。'
-      : error.name === 'TimeoutError' ? '同步超时，请重试。'
-      : error instanceof TypeError ? '浏览器未能处理战绩，请更新浏览器或用系统浏览器打开。' : error.message;
-    status(`查询未完成。${message}${error.endpoint === '/user/lists' ? ' 可直接输入 UID。' : ''}`, true);
+    if (error instanceof TypeError) {
+      status('浏览器未能处理战绩，请更新浏览器或用系统浏览器打开。', true);
+      return;
+    }
+    retryLookup(keyword, uid, selected, error);
   }
 }
 
 function resetSearch(keepInput = false) {
+  clearRecovery();
   activeRequest?.abort();
   annualVideo.clear();
   activeRequest = undefined;

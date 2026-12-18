@@ -14,14 +14,24 @@ export async function fetchJson(url, signal, timeout) {
     const response = await fetch(url, {
       signal: controller.signal, headers: {Accept:'application/json'}, cache:'no-store'
     });
-    if (!response.ok) throw new Error('数据服务返回 HTTP ' + response.status + '。');
+    if (!response.ok) {
+      throw Object.assign(new Error('数据服务返回 HTTP ' + response.status + '。'), {
+        httpStatus: response.status,
+        retryable: [408, 500, 502, 503, 504].includes(response.status)
+      });
+    }
     const result = await response.json();
     checkAbort(controller.signal);
     return result;
   } catch (error) {
     checkAbort(signal);
     if (expired) throw new DOMException('查询超时', 'TimeoutError');
-    if (error instanceof TypeError) throw new Error('无法连接战绩服务，请切换 Wi-Fi 或移动网络，或在系统浏览器中重试。');
+    if (error instanceof TypeError || error instanceof SyntaxError) {
+      const interrupted = error instanceof SyntaxError;
+      throw Object.assign(new Error(interrupted ? '数据服务返回的内容不完整。' : '浏览器没有收到战绩服务的有效响应。'), {
+        retryable: true, kind: interrupted ? 'invalid-json' : 'connection'
+      });
+    }
     throw error;
   } finally {
     clearTimeout(timer);
