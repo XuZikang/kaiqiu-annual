@@ -1,3 +1,4 @@
+import { fetchJson, checkAbort } from './browser-support.mjs?v=1';
 // Keep the existing full history in the browser. Only pass the current season to the local renderer.
 const source = 'https://chenlongpingpang-github-io-frontend.vercel.app/api';
 const id = value => /^\d{1,14}$/.test(String(value)) ? String(value) : '';
@@ -22,9 +23,8 @@ export function seasonRows(bundle, cutoff) {
     .sort((a,b)=>a.gameId.localeCompare(b.gameId));
 }
 async function get(path,signal,ms) {
-  const res = await fetch(source+path,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(ms)])});
-  const body = await res.json();
-  if (!res.ok || String(body.code)!=='1'||!body.data) throw new Error('查询服务暂时无法复核，请稍后重试。');
+  const body = await fetchJson(source+path,signal,ms);
+  if (String(body.code)!=='1'||!body.data) throw new Error('查询服务暂时无法复核，请稍后重试。');
   return body.data;
 }
 export async function videoPayload(uid,bundle,profile,signal) {
@@ -35,7 +35,7 @@ export async function videoPayload(uid,bundle,profile,signal) {
     let snap=bundle;
     if (attempt) {
       try { snap=await get('/player?uid='+encodeURIComponent(uid),signal,80000); }
-      catch { signal.throwIfAborted(); continue; }
+      catch { checkAbort(signal); continue; }
     }
     if (String(snap.uid)!==uid) throw new Error('选手资料不匹配，请重新查询。');
     const matches=seasonRows(snap,cutoff);
@@ -53,7 +53,7 @@ export async function videoPayload(uid,bundle,profile,signal) {
         info.name=clean(found?.realname)||info.name;
         info.score=rating(found?.score)||info.score;
         info.yearMaxScore=rating(found?.maxScoreTheYear)||info.yearMaxScore;
-      } catch { signal.throwIfAborted(); }
+      } catch { checkAbort(signal); }
     }
     return {uid,cutoff,profile:info,matches};
   }

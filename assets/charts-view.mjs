@@ -1,5 +1,6 @@
+import { replaceContent } from './browser-support.mjs?v=1';
 import { buildChartData } from './chart-data.mjs?v=14';
-import { analyzeRatings } from './rating-analysis.mjs?v=15';
+import { analyzeRatings } from './rating-analysis.mjs?v=16';
 
 const element = (id) => document.getElementById(id);
 const winCanvases = { singles: element('win-singles-chart'), doubles: element('win-doubles-chart') };
@@ -37,8 +38,8 @@ function renderHeatmap(unit) {
   const map = element('week-heatmap');
   const legend = element('heat-legend');
   const unitName = unit === 'events' ? '场' : '盘';
-  map.replaceChildren();
-  legend.replaceChildren();
+  replaceContent(map);
+  replaceContent(legend);
   heatButtons.clear();
   let year = '';
   let row;
@@ -87,7 +88,7 @@ function renderHeatmap(unit) {
 
 function renderTable() {
   const body = element('chart-month-rows');
-  body.replaceChildren(...[...model.months].reverse().map((month) => {
+  replaceContent(body, ...[...model.months].reverse().map((month) => {
     const row = document.createElement('tr');
     const values = [
       month.month, `${month.events} / ${month.matches}`,
@@ -297,14 +298,14 @@ function render() {
   renderHeatmap(element('heat-unit').value);
   renderTable();
   const week = model.weeks.find((row) => row.monday === weekSelection)
-    || model.weeks.findLast((row) => row.matches > 0) || model.weeks.at(-1);
+    || [...model.weeks].reverse().find((row) => row.matches > 0) || model.weeks[model.weeks.length - 1];
   if (week) selectWeek(week.monday);
   const month = model.months.find((row) => row.month === monthSelection)
-    || model.months.findLast((row) => row.singles.count + row.doubles.count > 0) || model.months.at(-1);
+    || [...model.months].reverse().find((row) => row.singles.count + row.doubles.count > 0) || model.months[model.months.length - 1];
   if (month) selectMonth(month.month, false);
   slider.max = Math.max(0, ratings.points.length - 1);
   element('curve-control').hidden = ratings.points.length < 2;
-  const anchor = ratings.points.at(-1);
+  const anchor = ratings.points[ratings.points.length - 1];
   put('rating-chart-summary', anchor
     ? `${input.reference.label} ${anchor.rating} 分 · ${ratings.settled} 盘有分差${ratings.missing ? ` · ${ratings.missing} 盘缺分差` : ''}`
     : '选定区间没有可核对的当前积分作为锚点。');
@@ -342,9 +343,14 @@ element('chart-week-records').addEventListener('click', () => {
   const week = model?.weeks.find((row) => row.monday === weekSelection);
   if (input && week) input.openWeek(week.start, week.end, element('heat-type').value);
 });
-const resize = new ResizeObserver(() => { if (input) { drawWins(); drawRating(); } });
-for (const canvas of Object.values(winCanvases)) resize.observe(canvas);
-resize.observe(ratingCanvas);
+function redrawCharts() { if (input) { drawWins(); drawRating(); } }
+if (typeof ResizeObserver === 'function') {
+  const resize = new ResizeObserver(redrawCharts);
+  for (const canvas of Object.values(winCanvases)) resize.observe(canvas);
+  resize.observe(ratingCanvas);
+} else {
+  window.addEventListener('resize', redrawCharts);
+}
 
 export function showHistoryCharts(matches, today, reference, openWeek) {
   input = { matches, today, reference, openWeek };

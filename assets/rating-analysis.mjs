@@ -116,7 +116,7 @@ function buildTrend(days, current, from, asOf) {
   }
   const points = pointsDesc.reverse();
   if (settled && from !== asOf) points.unshift({ date: from, delta: 0, count: 0, rating: anchor });
-  if (points.at(-1)?.date !== asOf) {
+  if (points[points.length - 1]?.date !== asOf) {
     points.push({ date: asOf, delta: 0, count: 0, rating: current });
   }
 

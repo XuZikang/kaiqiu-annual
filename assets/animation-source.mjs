@@ -1,3 +1,4 @@
+import { checkAbort } from './browser-support.mjs?v=1';
 // Only the common background is cached. No player data is stored here.
 const url=new URL('./court.mp4',import.meta.url);
 const size=16877860;
@@ -41,7 +42,10 @@ export async function animationSource(signal,notify){
   }
   const part=1024*1024;
   const group=new AbortController();
-  const combined=AbortSignal.any([signal,group.signal]);
+  checkAbort(signal);
+  const cancel=()=>group.abort();
+  signal.addEventListener('abort',cancel,{once:true});
+  const combined=group.signal;
   const request=(start,end)=>fetch(url,{signal:combined,headers:{Range:'bytes='+start+'-'+(end-1)}});
   async function segment(start,end,response){
     if(response.status!==206 || response.headers.get('Content-Range')!=='bytes '+start+'-'+(end-1)+'/'+size)
@@ -64,12 +68,12 @@ export async function animationSource(signal,notify){
     }
   }catch{
     group.abort();
-    signal.throwIfAborted();
+    checkAbort(signal);
     received=0;shown=-1;
     const response=await fetch(url,{signal});
     if(!response.ok)throw Error('动画加载失败，请检查网络后重试。');
     await read(response,0,size);
-  }
+  }finally{signal.removeEventListener('abort',cancel);}
   if(!await valid(bytes.buffer))throw Error('动画文件校验失败，请刷新后重试。');
   try{await cache?.put(url.href,new Response(bytes,{headers:{'Content-Type':'video/mp4'}}));}catch{}
   return bytes.buffer;

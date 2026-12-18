@@ -112,7 +112,7 @@ function eventSummary(rows) {
     grouped.get(key).push(row);
   }
   return [...grouped.entries()].map(([eventId, eventRows]) => {
-    const first = sortRows(eventRows).at(-1) || eventRows[0];
+    const first = sortRows(eventRows)[eventRows.length - 1] || eventRows[0];
     return {
       eventId,
       title: first.title,

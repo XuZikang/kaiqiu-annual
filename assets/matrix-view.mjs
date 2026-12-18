@@ -1,3 +1,4 @@
+import { replaceContent } from './browser-support.mjs?v=1';
 import { buildOpponentMatrix, currentAnnualRow } from './opponent-matrix.mjs?v=16';
 import { playerLabel } from './player-directory.mjs?v=16';
 
@@ -124,7 +125,7 @@ function drawPage(state, band, target) {
   const grid = document.createElement('div');
   grid.className = 'matrix-player-grid';
   grid.append(...band.players.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((row) => cellButton(state, row)));
-  target.replaceChildren(grid);
+  replaceContent(target, grid);
   if (totalPages < 2) return;
   const pagination = document.createElement('div');
   pagination.className = 'matrix-pagination';
@@ -157,7 +158,7 @@ function render(state) {
   const people = eligiblePlayers(state);
   const confirmedPeople = people.filter((row) => row.uid && state.annual.has(row.uid)).length;
   byId('bands-coverage').textContent = `${people.length} 位对手 · ${confirmedPeople} 位已核验当前年度分 · ${people.length - confirmedPeople} 位待核验 · ${coverage.matches} 盘单打`;
-  matrix.replaceChildren();
+  replaceContent(matrix);
   if (!view.bands.length) {
     matrix.textContent = '暂无可分析的单打交手记录。';
     updateEnrichControl(state);

@@ -1,13 +1,14 @@
+import { fetchJson, replaceContent, searchTerm } from './browser-support.mjs?v=1';
 import {resolveRatings, labels as ratingLabels} from './profile-ratings.mjs?v=1';
-import { analyzeHistory } from './insights.mjs?v=15';
+import { analyzeHistory } from './insights.mjs?v=16';
 import { annualAudit } from './breakdown.mjs?v=5';
 import { participationForecast } from './participation.mjs?v=1';
 import { createPlayerDirectory, playerLabel } from './player-directory.mjs?v=16';
-import { showHistoryCharts } from './charts-view.mjs?v=15';
-import { showOpponentMatrix, updateOpponentAnnual, getOpponentMatrixSnapshot } from './matrix-view.mjs?v=18';
+import { showHistoryCharts } from './charts-view.mjs?v=16';
+import { showOpponentMatrix, updateOpponentAnnual, getOpponentMatrixSnapshot } from './matrix-view.mjs?v=19';
 import { createReportCanvas } from './export-report.mjs?v=1';
 import { with104Retry, is104Error } from './request-retry.mjs?v=1';
-import { createAnnualVideoController } from './annual-video.mjs?v=3';
+import { createAnnualVideoController } from './annual-video.mjs?v=4';
 
 const LIVE_BASE = 'https://chenlongpingpang-github-io-frontend.vercel.app/api';
 const PAGE_SIZE = 30;
@@ -82,7 +83,7 @@ function renderRows(id, rows, labels) {
     }
     fragment.append(row);
   }
-  byId(id).replaceChildren(fragment);
+  replaceContent(byId(id),fragment);
 }
 
 function status(message, isError = false) {
@@ -93,13 +94,7 @@ function status(message, isError = false) {
 async function getJson(path, fields, signal, timeout) {
   const url = new URL(`${LIVE_BASE}${path}`);
   for (const [key, value] of Object.entries(fields)) url.searchParams.set(key, value);
-  const response = await fetch(url, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
-    headers: { Accept: 'application/json' },
-    cache: 'no-store'
-  });
-  if (!response.ok) throw new Error(`数据服务返回 HTTP ${response.status}。`);
-  const result = await response.json();
+  const result = await fetchJson(url, signal, timeout);
   if (String(result.code) !== '1') throw Object.assign(new Error(result.msg || '暂时无法查询该选手。'), {
     code: result.code, endpoint: path
   });
@@ -276,7 +271,7 @@ function partnerButton(partner) {
     partnerFilter = partner;
     byId('live-type').value = 'doubles';
     const clear = byId('clear-partner');
-    clear.replaceChildren('清除搭档筛选 · ', namePart(partner));
+    replaceContent(clear, '清除搭档筛选 · ', namePart(partner));
     clear.hidden = false;
     recordFilter();
     clear.focus();
@@ -295,7 +290,7 @@ function renderPartners() {
   const comparable = ranked.length > 1 && winRateOrder(best, worst) !== 0;
   for (const [id, partner] of [['partner-best', best], ['partner-worst', worst]]) {
     const target = byId(id);
-    target.replaceChildren();
+    replaceContent(target);
     if (comparable) target.append(partnerButton(partner.partner), ` · ${partner.wins} 胜 ${partner.losses} 负 · ${partner.rate}%`);
     else target.textContent = ranked.length < 2 ? '符合门槛的搭档不足两位' : '符合门槛的搭档胜率相同';
   }
@@ -370,7 +365,7 @@ function renderParticipation(profile, bundle) {
     note.textContent = `旧记录累计移出 ${row.expired} 盘`;
     card.append(date, when, stats, note); cards.append(card);
   }
-  byId('participation-cards').replaceChildren(cards);
+  replaceContent(byId('participation-cards'), cards);
   text('participation-summary', `以 ${forecast.today} 的 ${forecast.count} 盘计分单打为基准，预测至 ${forecast.through}。${forecast.unconfirmed ? `另有 ${forecast.unconfirmed} 盘缺少积分变化，暂未计入。` : ''}`);
   renderRows('participation-rows', forecast.rows.map((row) => [
     `${row.date} 周二 12:00`, `${row.retained} 盘`, `${row.expired} 盘`, award(row.award),
@@ -540,7 +535,7 @@ async function loadPlayer(uid, controller, directory) {
 }
 
 async function queryPlayer(raw, verifiedRow) {
-  const keyword = raw.trim();
+  const keyword = searchTerm(raw);
   if (!keyword) {
     status('请输入选手真实姓名或 UID。', true);
     return;
@@ -558,7 +553,7 @@ async function queryPlayer(raw, verifiedRow) {
   exportButton.disabled = true;
   reportContext = undefined;
   candidates.hidden = true;
-  candidates.replaceChildren();
+  replaceContent(candidates);
   byId('search-empty').hidden = true;
   try {
     if (/^\d+$/u.test(keyword)) {
@@ -606,19 +601,19 @@ async function queryPlayer(raw, verifiedRow) {
     const message = error.endpoint === '/user/lists' && is104Error(error)
       ? '姓名查询服务暂忙，已自动重试 2 次，请稍后重试。'
       : error.name === 'TimeoutError' ? '同步超时，请重试。'
-      : error instanceof TypeError ? '暂时无法连接战绩数据服务，请重试。' : error.message;
-    status(`查询未完成。${message} 若姓名搜索失败，可直接输入 UID。`, true);
+      : error instanceof TypeError ? '浏览器未能处理战绩，请更新浏览器或用系统浏览器打开。' : error.message;
+    status(`查询未完成。${message}${error.endpoint === '/user/lists' ? ' 可直接输入 UID。' : ''}`, true);
   }
 }
 
-function resetSearch() {
+function resetSearch(keepInput = false) {
   activeRequest?.abort();
   annualVideo.clear();
   activeRequest = undefined;
   history = undefined;
-  searchForm.reset();
+  if (!keepInput) searchForm.reset();
   candidates.hidden = true;
-  candidates.replaceChildren();
+  replaceContent(candidates);
   dashboard.hidden = true;
   exportButton.disabled = true;
   reportContext = undefined;
@@ -635,9 +630,11 @@ function resetSearch() {
 
 searchForm.addEventListener('submit', (event) => {
   event.preventDefault();
+  queryInput.blur();
   void queryPlayer(queryInput.value);
 });
-resetSearch();
+// The user may already be typing while mobile connections load the modules.
+resetSearch(true);
 searchForm.dataset.ready = 'true';
 searchForm.querySelector('[type="submit"]').disabled = false;
 window.addEventListener('pageshow', (event) => {

@@ -1,14 +1,12 @@
-import {videoPayload} from './video-payload.mjs';
-import {analyze} from './stats.mjs';
-import {paint} from './paint.mjs';
-
-import {animationSource} from './animation-source.mjs';
+import { checkAbort } from './browser-support.mjs?v=1';
 
 async function encode(data,signal,notify) {
   if (!globalThis.VideoEncoder || !globalThis.VideoDecoder) throw Error('设备缺少视频编码功能，请用电脑上的新版 Chrome 或 Edge 打开本站。');
   const {Input,MP4,BufferSource,Output,Mp4OutputFormat,BufferTarget,Conversion} = await import('./mediabunny.min.mjs');
+  const {animationSource}=await import('./animation-source.mjs?v=2');
+  const {paint}=await import('./paint.mjs');
   const bytes=await animationSource(signal,notify);
-  signal.throwIfAborted();
+  checkAbort(signal);
   const input=new Input({formats:[MP4],source:new BufferSource(bytes)});
   const canvas=document.createElement('canvas');
   canvas.width=720; canvas.height=1280;
@@ -18,7 +16,7 @@ async function encode(data,signal,notify) {
   const conversion=await Conversion.init({input,output,video:{
     codec:'avc',bitrate:2600000,forceTranscode:true,
     process(sample){
-      signal.throwIfAborted();
+      checkAbort(signal);
       sample.draw(ctx,0,0,720,1280);
       ctx.save();ctx.scale(2/3,2/3);
       paint(ctx,sample.timestamp,data);
@@ -29,7 +27,7 @@ async function encode(data,signal,notify) {
     }
   }});
   if(!conversion.isValid||conversion.discardedTracks.length) throw Error('当前设备不支持完整的 MP4 编码，请在电脑端新版 Chrome 或 Edge 中生成。');
-  signal.throwIfAborted();
+  checkAbort(signal);
   const cancel=()=>void conversion.cancel().catch(()=>{});
   signal.addEventListener('abort',cancel,{once:true});
   try {
@@ -62,12 +60,14 @@ export function createAnnualVideoController(doc=document){
     button.disabled=true;panel.hidden=cancel.hidden=progress.hidden=false;
     notify(2,'正在复核本年战绩，请保持网页打开…');
     try{
+      const [{videoPayload},{analyze}]=await Promise.all([import('./video-payload.mjs?v=2'),import('./stats.mjs')]);
+      checkAbort(signal);
       const data=await videoPayload(uid,bundle,profile,signal);
-      signal.throwIfAborted();
+      checkAbort(signal);
       notify(9,'正在加载球台动画与配乐…');
       const report=analyze(data,data.cutoff);
       const blob=await encode(report,signal,notify);
-      signal.throwIfAborted();
+      checkAbort(signal);
       href=URL.createObjectURL(blob);
       download.href=href; download.download='开球网-'+uid+'-'+data.cutoff.slice(0,4)+'-年度回顾.mp4';
       download.hidden=false;

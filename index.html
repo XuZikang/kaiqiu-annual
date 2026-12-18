@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./assets/charts.css?v=15">
   <link rel="stylesheet" href="./assets/dashboard.css?v=18">
   <link rel="stylesheet" href="./assets/annual-video.css?v=1">
-  <script type="module" src="./assets/player.mjs?v=25"></script>
+  <script type="module" src="./assets/player.mjs?v=26"></script>
 </head>
 <body>
   <header class="masthead">
@@ -34,7 +34,7 @@
       <div class="lookup-card">
       <div class="heading"><div><h2 id="player-title">查选手与逐盘战绩</h2><p>按真实姓名或 UID 查询。同名时可通过地区和 UID 确认。</p></div><a href="https://chenlongpingpang.github.io/" target="_blank" rel="noopener">开球网数据查询来源</a></div>
       <form id="player-search" class="player-search" autocomplete="off">
-        <label>选手姓名或 UID<input id="player-query" type="search" maxlength="48" required placeholder="输入真实姓名或选手 UID" autocomplete="off"></label>
+        <label>选手姓名或 UID<input id="player-query" type="search" maxlength="48" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="输入真实姓名或选手 UID" autocomplete="off"></label>
         <button type="submit" class="primary" disabled>查询选手</button>
       </form>
       <p id="player-status" class="status" role="status">输入选手后开始分析。页面不会预载任何人的战绩。</p>
@@ -214,5 +214,12 @@
     <img id="export-image" alt="选手战绩报告预览">
   </dialog>
   <footer class="wrap foot"><a href="#page-title">回到顶部</a><span>比赛结果以开球网结算为准</span></footer>
+  <script>
+    window.addEventListener('load', function () {
+      if (document.getElementById('player-search').dataset.ready !== 'true') {
+        document.getElementById('player-status').textContent = '查询组件未能加载，请刷新页面，或用新版 Chrome 打开。';
+      }
+    });
+  </script>
 </body>
 </html>
