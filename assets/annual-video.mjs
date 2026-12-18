@@ -60,7 +60,7 @@ export function createAnnualVideoController(doc=document){
     button.disabled=true;panel.hidden=cancel.hidden=progress.hidden=false;
     notify(2,'正在复核本年战绩，请保持网页打开…');
     try{
-      const [{videoPayload},{analyze}]=await Promise.all([import('./video-payload.mjs?v=3'),import('./stats.mjs')]);
+      const [{videoPayload},{analyze}]=await Promise.all([import('./video-payload.mjs?v=4'),import('./stats.mjs')]);
       checkAbort(signal);
       const data=await videoPayload(uid,bundle,profile,signal);
       checkAbort(signal);

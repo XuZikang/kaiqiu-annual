@@ -1,4 +1,4 @@
-import { getJson } from './data-route.mjs?v=1';
+import { getJson } from './data-route.mjs?v=2';
 import { replaceContent, searchTerm } from './browser-support.mjs?v=2';
 import {resolveRatings, labels as ratingLabels} from './profile-ratings.mjs?v=1';
 import { analyzeHistory } from './insights.mjs?v=16';
@@ -9,7 +9,7 @@ import { showHistoryCharts } from './charts-view.mjs?v=16';
 import { showOpponentMatrix, updateOpponentAnnual, getOpponentMatrixSnapshot } from './matrix-view.mjs?v=19';
 import { createReportCanvas } from './export-report.mjs?v=1';
 import { with104Retry, withQueryRetry, is104Error } from './request-retry.mjs?v=2';
-import { createAnnualVideoController } from './annual-video.mjs?v=5';
+import { createAnnualVideoController } from './annual-video.mjs?v=6';
 
 const PAGE_SIZE = 30;
 const byId = (id) => document.getElementById(id);
@@ -94,7 +94,7 @@ function status(message, isError = false) {
 async function searchPlayer(query, signal, { timeout = 10_000, onRetry, interactive = Boolean(onRetry) } = {}) {
   const fields = { key: query, page: 1 };
   const run = interactive ? withQueryRetry : with104Retry;
-  return run(() => getJson('/user/lists', fields, signal, timeout, interactive), { signal, onRetry });
+  return run(() => getJson('/user/lists', fields, signal, timeout), { signal, onRetry });
 }
 
 function namePart(alias, uid) {
@@ -589,7 +589,6 @@ async function queryPlayer(raw, verifiedRow) {
     return;
   }
   clearRecovery();
-  text('data-route', '主线路异常时，若国内备用接口可用，将通过它转发查询词或 UID。');
   activeRequest?.abort();
   annualVideo.clear();
   const controller = new AbortController();
@@ -659,7 +658,6 @@ async function queryPlayer(raw, verifiedRow) {
 
 function resetSearch(keepInput = false) {
   clearRecovery();
-  text('data-route', '主线路异常时，若国内备用接口可用，将通过它转发查询词或 UID。');
   activeRequest?.abort();
   annualVideo.clear();
   activeRequest = undefined;

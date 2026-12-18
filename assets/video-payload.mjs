@@ -1,6 +1,6 @@
 import { checkAbort } from './browser-support.mjs?v=2';
 // Keep the existing full history in the browser. Only pass the current season to the local renderer.
-import { getJson } from './data-route.mjs?v=1';
+import { getJson } from './data-route.mjs?v=2';
 const id = value => /^\d{1,14}$/.test(String(value)) ? String(value) : '';
 const clean = value => Array.from(String(value || '').replace(/[\p{C}]/gu, '').trim()).slice(0, 36).join('');
 const rating = v => Number.isInteger(Number(v)) && Number(v)>0 && Number(v)<10000 ? Number(v) : null;
