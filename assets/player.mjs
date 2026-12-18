@@ -1,4 +1,5 @@
-import { fetchJson, replaceContent, searchTerm } from './browser-support.mjs?v=2';
+import { getJson } from './data-route.mjs?v=1';
+import { replaceContent, searchTerm } from './browser-support.mjs?v=2';
 import {resolveRatings, labels as ratingLabels} from './profile-ratings.mjs?v=1';
 import { analyzeHistory } from './insights.mjs?v=16';
 import { annualAudit } from './breakdown.mjs?v=5';
@@ -8,9 +9,8 @@ import { showHistoryCharts } from './charts-view.mjs?v=16';
 import { showOpponentMatrix, updateOpponentAnnual, getOpponentMatrixSnapshot } from './matrix-view.mjs?v=19';
 import { createReportCanvas } from './export-report.mjs?v=1';
 import { with104Retry, withQueryRetry, is104Error } from './request-retry.mjs?v=2';
-import { createAnnualVideoController } from './annual-video.mjs?v=4';
+import { createAnnualVideoController } from './annual-video.mjs?v=5';
 
-const LIVE_BASE = 'https://chenlongpingpang-github-io-frontend.vercel.app/api';
 const PAGE_SIZE = 30;
 const byId = (id) => document.getElementById(id);
 const minutes = new Intl.DateTimeFormat('zh-CN', {
@@ -91,27 +91,10 @@ function status(message, isError = false) {
   byId('player-status').classList.toggle('error', isError);
 }
 
-async function getJson(path, fields, signal, timeout) {
-  const url = new URL(`${LIVE_BASE}${path}`);
-  for (const [key, value] of Object.entries(fields)) url.searchParams.set(key, value);
-  const result = await fetchJson(url, signal, timeout);
-  if (!result || typeof result !== 'object' || result.code == null) {
-    throw Object.assign(new Error('数据服务返回的内容不完整。'), {retryable:true});
-  }
-  if (String(result.code) !== '1') throw Object.assign(new Error(result.msg || '暂时无法查询该选手。'), {
-    code: result.code, endpoint: path
-  });
-  if ((path === '/user/lists' && !Array.isArray(result.data?.data)) ||
-      (path === '/player' && !result.data)) {
-    throw Object.assign(new Error('数据服务没有返回有效资料。'), {retryable:true});
-  }
-  return result.data;
-}
-
-async function searchPlayer(query, signal, { timeout = 10_000, onRetry } = {}) {
+async function searchPlayer(query, signal, { timeout = 10_000, onRetry, interactive = Boolean(onRetry) } = {}) {
   const fields = { key: query, page: 1 };
-  const run = onRetry ? withQueryRetry : with104Retry;
-  return run(() => getJson('/user/lists', fields, signal, timeout), { signal, onRetry });
+  const run = interactive ? withQueryRetry : with104Retry;
+  return run(() => getJson('/user/lists', fields, signal, timeout, interactive), { signal, onRetry });
 }
 
 function namePart(alias, uid) {
@@ -467,7 +450,7 @@ async function supplement(context, controller, manual = false) {
   const keyword = profile.name || profile.nickname || uid;
   if ((!context.directory && context.reference.missing.some(key => key !== 'last12MaxScore')) || manual) {
     try {
-      const results = await searchPlayer(keyword,controller.signal);
+      const results = await searchPlayer(keyword,controller.signal,{interactive:true});
       if (!current()) return;
       const row = results?.data?.find(item => String(item.uid) === uid);
       if (row) context.directory = row;
@@ -477,7 +460,7 @@ async function supplement(context, controller, manual = false) {
   }
   if (context.reference.missing.length) {
     try {
-      const fresh = await getJson('/player',{uid},controller.signal,60000);
+      const fresh = await withQueryRetry(() => getJson('/player',{uid},controller.signal,60000),{signal:controller.signal, delays:[900]});
       if (!current()) return;
       if (String(fresh?.uid) === uid && fresh.profile) {
         context.retry = fresh;
@@ -606,6 +589,7 @@ async function queryPlayer(raw, verifiedRow) {
     return;
   }
   clearRecovery();
+  text('data-route', '主线路异常时，若国内备用接口可用，将通过它转发查询词或 UID。');
   activeRequest?.abort();
   annualVideo.clear();
   const controller = new AbortController();
@@ -675,6 +659,7 @@ async function queryPlayer(raw, verifiedRow) {
 
 function resetSearch(keepInput = false) {
   clearRecovery();
+  text('data-route', '主线路异常时，若国内备用接口可用，将通过它转发查询词或 UID。');
   activeRequest?.abort();
   annualVideo.clear();
   activeRequest = undefined;

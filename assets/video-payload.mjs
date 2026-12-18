@@ -1,6 +1,6 @@
-import { fetchJson, checkAbort } from './browser-support.mjs?v=1';
+import { checkAbort } from './browser-support.mjs?v=2';
 // Keep the existing full history in the browser. Only pass the current season to the local renderer.
-const source = 'https://chenlongpingpang-github-io-frontend.vercel.app/api';
+import { getJson } from './data-route.mjs?v=1';
 const id = value => /^\d{1,14}$/.test(String(value)) ? String(value) : '';
 const clean = value => Array.from(String(value || '').replace(/[\p{C}]/gu, '').trim()).slice(0, 36).join('');
 const rating = v => Number.isInteger(Number(v)) && Number(v)>0 && Number(v)<10000 ? Number(v) : null;
@@ -22,11 +22,6 @@ export function seasonRows(bundle, cutoff) {
   return rows.filter(r=>r.date?.slice(0,4)===cutoff.slice(0,4)&&r.date<=cutoff)
     .sort((a,b)=>a.gameId.localeCompare(b.gameId));
 }
-async function get(path,signal,ms) {
-  const body = await fetchJson(source+path,signal,ms);
-  if (String(body.code)!=='1'||!body.data) throw new Error('查询服务暂时无法复核，请稍后重试。');
-  return body.data;
-}
 export async function videoPayload(uid,bundle,profile,signal) {
   uid=String(uid);
   const cutoff=new Date(Date.now()+8*3600_000).toISOString().slice(0,10);
@@ -34,7 +29,7 @@ export async function videoPayload(uid,bundle,profile,signal) {
   for (let attempt=0;attempt<3;attempt++) {
     let snap=bundle;
     if (attempt) {
-      try { snap=await get('/player?uid='+encodeURIComponent(uid),signal,80000); }
+      try { snap=await getJson('/player',{uid},signal,80000); }
       catch { checkAbort(signal); continue; }
     }
     if (String(snap.uid)!==uid) throw new Error('选手资料不匹配，请重新查询。');
@@ -48,7 +43,7 @@ export async function videoPayload(uid,bundle,profile,signal) {
       score:rating(profile.score)||rating(p.score),yearMaxScore:rating(profile.yearMaxScore)||rating(p.yearMaxScore)};
     if (!info.yearMaxScore || !info.score || !info.name || info.name===info.nickname) {
       try {
-        const search=await get('/user/lists?page=1&key='+encodeURIComponent(info.name||info.nickname||uid),signal,15000);
+        const search=await getJson('/user/lists',{page:1,key:info.name||info.nickname||uid},signal,15000);
         const found=search.data?.find(i=>String(i.uid)===uid);
         info.name=clean(found?.realname)||info.name;
         info.score=rating(found?.score)||info.score;
