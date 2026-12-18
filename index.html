@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./assets/charts.css?v=15">
   <link rel="stylesheet" href="./assets/dashboard.css?v=18">
   <link rel="stylesheet" href="./assets/annual-video.css?v=1">
-  <script type="module" src="./assets/player.mjs?v=24"></script>
+  <script type="module" src="./assets/player.mjs?v=25"></script>
 </head>
 <body>
   <header class="masthead">
@@ -70,6 +70,10 @@
           <div><dt>近一年最高</dt><dd id="player-peak"></dd></div>
           <div><dt>历史最高</dt><dd id="player-best"></dd></div>
         </dl>
+        <div id="rating-feedback" hidden>
+          <span class="status" id="rating-status" role="status"></span>
+          <button class="secondary" id="rating-retry" type="button" hidden>重新获取积分</button>
+        </div>
         <details class="profile-details"><summary>近期状态与常见对手</summary><div class="history-grid">
           <div class="summary-stack">
             <div><h3>最近 20 盘单打</h3><p class="insight-value" id="player-form"></p><p class="status" id="player-comparison"></p></div>

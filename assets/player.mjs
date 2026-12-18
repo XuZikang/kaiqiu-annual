@@ -1,3 +1,4 @@
+import {resolveRatings, labels as ratingLabels} from './profile-ratings.mjs?v=1';
 import { analyzeHistory } from './insights.mjs?v=15';
 import { annualAudit } from './breakdown.mjs?v=5';
 import { participationForecast } from './participation.mjs?v=1';
@@ -401,8 +402,8 @@ function renderAnnual(profile, reference) {
     ? annualSource && peakSource ? '资料时点不同' : '资料未返回'
     : audit.residual === null ? '暂无法对账' : signed(audit.residual));
   const sourceNotes = [
-    annualSource && `年度积分来自${annualSource.cached ? '留存资料' : '选手资料'} ${annualSource.asOf}`,
-    peakSource && `近一年最高来自${peakSource.cached ? '留存资料' : '选手资料'} ${peakSource.asOf}`
+    annualSource && `年度积分来自${annualSource.source} ${annualSource.asOf}`,
+    peakSource && `近一年最高来自${peakSource.source} ${peakSource.asOf}`
   ].filter(Boolean);
   text('audit-sources', sourceNotes.length ? sourceNotes.join(' · ') : '本次选手资料未返回年度分和近一年最高分。');
   text('audit-participation', `近 365 天 ${audit.count} 盘单打，其中 ${audit.settled} 盘有数值积分变化。`);
@@ -427,35 +428,65 @@ function renderAnnual(profile, reference) {
   ]));
 }
 
-function profileData(live) {
-  const profile = { ...(live?.profile || {}) };
-  const fields = {};
-  for (const key of ['score', 'yearMaxScore', 'last12MaxScore', 'maxScore']) {
-    profile[key] = null;
-    for (const candidate of [live].filter(Boolean)) {
-      const values = candidate.profile || {};
-      const value = rating(values[key]);
-      if (value === '—') continue;
-      if (key === 'score') {
-        const maximum = rating(values.maxScore);
-        const hasProfile = [values.maxScore, values.yearMaxScore, values.last12MaxScore].some((item) => rating(item) !== '—');
-        if (!hasProfile || (maximum !== '—' && value > maximum) || Number(values.yearMaxScore) - value > 150) continue;
-      }
-      const observed = new Date(candidate.meta?.generatedAt);
-      if (!Number.isFinite(observed.valueOf())) continue;
-      const asOf = ymd(observed);
-      if (asOf > ymd()) continue;
-      profile[key] = value;
-      fields[key] = { asOf, cached: false };
-      break;
-    }
+function showRatings(reference, pending = false) {
+  const {profile, fields, missing} = reference;
+  const ids = {score:'player-current', yearMaxScore:'player-annual', last12MaxScore:'player-peak', maxScore:'player-best'};
+  for (const [key,id] of Object.entries(ids)) {
+    text(id, profile[key] ?? (pending ? '…' : '—'));
+    byId(id).title = fields[key]?.source || (pending ? '正在补查' : '数据源未返回');
   }
-  const source = fields.score;
-  return { profile, fields, current: {
-    current: profile.score, asOf: source?.asOf,
-    label: source?.cached ? '留存积分' : '当前积分'
-  } };
+  const fromList = Object.keys(fields).filter(k => fields[k].source === '同 UID 搜索结果');
+  const messages = [];
+  if (fromList.length) messages.push(fromList.map(k => ratingLabels[k]).join('、') + '来自同 UID 搜索结果。');
+  if (missing.length) messages.push((pending ? '正在补查' : '数据源暂未返回') + missing.map(k => ratingLabels[k]).join('、') + '。');
+  text('rating-status', messages.join(''));
+  byId('rating-feedback').hidden = !messages.length;
+  byId('rating-retry').hidden = pending || !missing.length;
 }
+
+async function supplement(context, controller, manual = false) {
+  const {uid,bundle,profile} = context;
+  const current = () => reportContext === context && !controller.signal.aborted;
+  const update = pending => {
+    if (!current()) return;
+    const ref = resolveRatings(bundle, context.directory, context.retry, ymd(), context.reference);
+    const changed = profile.score !== ref.profile.score;
+    Object.assign(profile, ref.profile);
+    context.reference = ref;
+    showRatings(ref, pending);
+    renderAnnual(profile,ref);
+    if (changed) {
+      renderParticipation(profile,bundle);
+      showHistoryCharts(history.matches,ymd(),ref.current,openWeekRecords);
+    }
+  };
+  showRatings(context.reference,true);
+  const keyword = profile.name || profile.nickname || uid;
+  if ((!context.directory && context.reference.missing.some(key => key !== 'last12MaxScore')) || manual) {
+    try {
+      const results = await searchPlayer(keyword,controller.signal);
+      if (!current()) return;
+      const row = results?.data?.find(item => String(item.uid) === uid);
+      if (row) context.directory = row;
+    } catch { /* The profile endpoint can still supply the missing fields. */ }
+    if (!current()) return;
+    update(true);
+  }
+  if (context.reference.missing.length) {
+    try {
+      const fresh = await getJson('/player',{uid},controller.signal,60000);
+      if (!current()) return;
+      if (String(fresh?.uid) === uid && fresh.profile) {
+        context.retry = fresh;
+      }
+    } catch { /* Leave the existing match history and available scores intact. */ }
+  }
+  update(false);
+}
+
+byId('rating-retry').addEventListener('click', () => {
+  if (reportContext && activeRequest) void supplement(reportContext,activeRequest,true);
+});
 
 function renderHistory(uid, bundle, reference, note = '') {
   const { profile } = reference;
@@ -466,13 +497,9 @@ function renderHistory(uid, bundle, reference, note = '') {
   const observed = new Date(bundle.meta?.generatedAt);
   text('player-meta', [
     `UID ${uid}`, playerRegion(profile), `${history.singles.count} 盘单打 / ${history.doubles.count} 盘双打`,
-    reference.fields.score?.cached ? `当前分取自 ${reference.fields.score.asOf} 留存资料` : '',
     Number.isFinite(observed.valueOf()) ? `${minutes.format(observed)} 同步` : ''
   ].filter(Boolean).join(' · '));
-  text('player-current', rating(profile.score));
-  text('player-annual', rating(profile.yearMaxScore));
-  text('player-peak', rating(profile.last12MaxScore));
-  text('player-best', rating(profile.maxScore));
+  showRatings(reference, reference.missing.length > 0);
   const { rolling, recent, previous } = history;
   text('player-form', recent.count ? `${recent.wins} 胜 ${recent.losses} 负 · ${recent.rate}%` : '暂无单打记录');
   const comparison = previous.count ? `此前 ${previous.count} 盘胜率 ${previous.rate}%` : '';
@@ -489,7 +516,7 @@ function renderHistory(uid, bundle, reference, note = '') {
   renderPartners();
   renderAnnual(profile, reference);
   renderParticipation(profile, bundle);
-  reportContext = { uid, profile };
+  reportContext = { uid, profile, bundle, reference };
   annualVideo.setContext(uid, bundle, profile);
   exportButton.disabled = false;
   resetRecordFilters();
@@ -500,15 +527,19 @@ function renderHistory(uid, bundle, reference, note = '') {
   status(`${note || '已同步 '}${history.matches.length} 盘可分析战绩${omitted > 0 ? `，另有 ${omitted} 条未用于统计` : ''}。`);
 }
 
-async function loadPlayer(uid, controller) {
+async function loadPlayer(uid, controller, directory) {
   status('正在同步资料及逐盘战绩，通常需要十几秒。');
   const data = await getJson('/player', { uid }, controller.signal, 60_000);
   if (activeRequest !== controller) return;
-  if (!data || String(data.uid) !== uid || !data.profile) throw new Error('数据服务未返回对应选手的资料。');
-  renderHistory(uid, data, profileData(data));
+  if (!data || String(data.uid) !== uid || (!data.profile && !Array.isArray(data.matches))) throw new Error('数据服务未返回对应选手的资料。');
+  if (!data.profile) data.profile = {name: directory?.realname, nickname: directory?.username2};
+  const reference = resolveRatings(data,directory,null,ymd());
+  renderHistory(uid,data,reference);
+  reportContext.directory = directory;
+  if (reference.missing.length) void supplement(reportContext,controller);
 }
 
-async function queryPlayer(raw, verifiedName) {
+async function queryPlayer(raw, verifiedRow) {
   const keyword = raw.trim();
   if (!keyword) {
     status('请输入选手真实姓名或 UID。', true);
@@ -531,8 +562,8 @@ async function queryPlayer(raw, verifiedName) {
   byId('search-empty').hidden = true;
   try {
     if (/^\d+$/u.test(keyword)) {
-      people.remember(keyword, verifiedName);
-      await loadPlayer(keyword, controller);
+      people.remember(keyword, verifiedRow?.realname);
+      await loadPlayer(keyword, controller, verifiedRow);
       return;
     }
     status('正在查找选手。');
@@ -550,7 +581,7 @@ async function queryPlayer(raw, verifiedName) {
       status('未找到选手。可以试试直接输入 UID。', true);
     } else if (options.length === 1) {
       people.remember(options[0].uid, options[0].realname);
-      await loadPlayer(String(options[0].uid), controller);
+      await loadPlayer(String(options[0].uid), controller, options[0]);
     } else {
       status(`查到 ${options.length} 名选手，请按地区或 UID 确认。`);
       for (const row of options) {
@@ -564,7 +595,7 @@ async function queryPlayer(raw, verifiedName) {
         button.append(name, ' ', detail);
         button.addEventListener('click', () => {
           queryInput.value = String(row.uid);
-          void queryPlayer(queryInput.value, row.realname);
+          void queryPlayer(queryInput.value, row);
         });
         candidates.append(button);
       }
